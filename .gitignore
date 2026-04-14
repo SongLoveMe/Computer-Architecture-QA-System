@@ -1,0 +1,47 @@
+# 模型权重文件
+*.gguf
+*.bin
+*.safetensors
+*.onnx
+
+# 向量数据库缓存
+data/chroma_db/
+
+# BM25索引
+data/bm25_index.pkl
+
+# SQLite记忆数据库
+data/chat_memory.db
+
+# Python缓存
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+
+# 虚拟环境
+.venv/
+venv/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# 系统文件
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 环境变量
+.env
+
+# 大文件（知识库PDF通过网盘链接提供）
+data/knowledge_base/*.pdf
+
+# OCR模型缓存
+rapidocr_models/
