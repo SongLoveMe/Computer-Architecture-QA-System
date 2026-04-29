@@ -18,8 +18,7 @@ class Reranker:
     def model(self):
         """延迟加载重排序模型"""
         if self._model is None:
-            # 离线模式：模型已缓存到本地，跳过在线检查避免超时
-            os.environ["HF_HUB_OFFLINE"] = "1"
+            # 使用国内镜像
             os.environ.setdefault("HF_ENDPOINT", "https://hf-mirror.com")
             from sentence_transformers import CrossEncoder
             self._model = CrossEncoder(

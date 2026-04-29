@@ -4,20 +4,62 @@ import os
 import sys
 sys.stdout.reconfigure(encoding='utf-8')
 
+from typing import Optional
 from rag.vector_store import VectorStore
 from rag.bm25_retriever import BM25Retriever
+from rag.knowledge_base_manager import get_knowledge_base_manager
 from config.settings import BM25_TOP_K, VECTOR_TOP_K
 
 
 class HybridRetriever:
     """混合检索器，融合BM25和向量检索结果"""
 
-    def __init__(self, vector_store=None, bm25_retriever=None):
-        self.vector_store = vector_store or VectorStore()
-        self.bm25_retriever = bm25_retriever or BM25Retriever()
+    def __init__(
+        self,
+        vector_store: Optional[VectorStore] = None,
+        bm25_retriever: Optional[BM25Retriever] = None,
+        knowledge_base: Optional[str] = None,
+    ):
+        """
+        初始化混合检索器
 
-    def search(self, query, top_k_bm25=BM25_TOP_K, top_k_vector=VECTOR_TOP_K,
-               rrf_k=60, vector_weight=0.5, bm25_weight=0.5):
+        Args:
+            vector_store: 向量存储实例
+            bm25_retriever: BM25检索器实例
+            knowledge_base: 知识库名称（用于加载对应的索引）
+        """
+        if vector_store is not None and bm25_retriever is not None:
+            self.vector_store = vector_store
+            self.bm25_retriever = bm25_retriever
+        elif knowledge_base:
+            # 根据知识库名称加载
+            kb_manager = get_knowledge_base_manager()
+            chroma_dir = kb_manager.get_chroma_dir(knowledge_base)
+            bm25_path = kb_manager.get_bm25_index_path(knowledge_base)
+
+            self.vector_store = VectorStore(
+                persist_directory=chroma_dir,
+                collection_name=knowledge_base,
+            )
+            self.bm25_retriever = BM25Retriever()
+
+            # 加载BM25索引
+            if bm25_path and os.path.exists(bm25_path):
+                self.bm25_retriever.load(bm25_path)
+        else:
+            # 使用默认配置
+            self.vector_store = VectorStore()
+            self.bm25_retriever = BM25Retriever()
+
+    def search(
+        self,
+        query: str,
+        top_k_bm25: int = BM25_TOP_K,
+        top_k_vector: int = VECTOR_TOP_K,
+        rrf_k: int = 60,
+        vector_weight: float = 0.5,
+        bm25_weight: float = 0.5,
+    ) -> list:
         """
         混合检索：并行调用BM25和向量检索，使用RRF融合结果
 
@@ -67,10 +109,10 @@ class HybridRetriever:
 
         return results
 
-    def search_vector_only(self, query, top_k=VECTOR_TOP_K):
+    def search_vector_only(self, query: str, top_k: int = VECTOR_TOP_K) -> list:
         """仅使用向量检索（用于对比测试）"""
         return self.vector_store.search(query, top_k=top_k)
 
-    def search_bm25_only(self, query, top_k=BM25_TOP_K):
+    def search_bm25_only(self, query: str, top_k: int = BM25_TOP_K) -> list:
         """仅使用BM25检索（用于对比测试）"""
         return self.bm25_retriever.search(query, top_k=top_k)

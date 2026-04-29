@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
-"""Chroma向量数据库管理模块"""
+"""Chroma向量数据库管理模块 - 支持多知识库"""
 import os
 import sys
 sys.stdout.reconfigure(encoding='utf-8')
 
+from typing import Optional, List, Dict
 import chromadb
 from chromadb.config import Settings as ChromaSettings
 
@@ -16,23 +17,38 @@ from rag.embedder import TextEmbedder
 class VectorStore:
     """基于Chroma的向量存储与检索"""
 
-    def __init__(self, embedder=None):
+    def __init__(
+        self,
+        embedder: Optional[TextEmbedder] = None,
+        persist_directory: Optional[str] = None,
+        collection_name: Optional[str] = None,
+    ):
+        """
+        初始化向量存储
+
+        Args:
+            embedder: 文本嵌入器
+            persist_directory: 持久化目录路径
+            collection_name: 集合名称
+        """
         self.embedder = embedder or TextEmbedder()
+        self.persist_directory = persist_directory or CHROMA_PERSIST_DIR
+        self.collection_name = collection_name or CHROMA_COLLECTION_NAME
 
         # 确保持久化目录存在
-        os.makedirs(CHROMA_PERSIST_DIR, exist_ok=True)
+        os.makedirs(self.persist_directory, exist_ok=True)
 
         # 初始化Chroma客户端（文件持久化模式）
         self.client = chromadb.PersistentClient(
-            path=CHROMA_PERSIST_DIR,
+            path=self.persist_directory,
             settings=ChromaSettings(anonymized_telemetry=False)
         )
         self.collection = self.client.get_or_create_collection(
-            name=CHROMA_COLLECTION_NAME,
+            name=self.collection_name,
             metadata={"hnsw:space": "cosine"}
         )
 
-    def add_documents(self, chunks):
+    def add_documents(self, chunks: List[Dict]) -> None:
         """
         将文档块添加到向量库
 
@@ -63,7 +79,7 @@ class VectorStore:
         )
         print(f"已添加 {len(chunks)} 个文档块到向量库")
 
-    def search(self, query, top_k=10):
+    def search(self, query: str, top_k: int = 10) -> List[Dict]:
         """
         向量语义检索
 
@@ -99,15 +115,39 @@ class VectorStore:
 
         return search_results
 
-    def get_document_count(self):
+    def get_document_count(self) -> int:
         """获取向量库中的文档数量"""
         return self.collection.count()
 
-    def clear(self):
+    def clear(self) -> None:
         """清空向量库"""
-        self.client.delete_collection(CHROMA_COLLECTION_NAME)
+        self.client.delete_collection(self.collection_name)
         self.collection = self.client.get_or_create_collection(
-            name=CHROMA_COLLECTION_NAME,
+            name=self.collection_name,
             metadata={"hnsw:space": "cosine"}
         )
         print("向量库已清空")
+
+    def delete_by_source(self, source: str) -> int:
+        """
+        删除指定来源的所有文档
+
+        Args:
+            source: 文档来源名称
+
+        Returns:
+            int: 删除的文档数量
+        """
+        try:
+            # 获取所有匹配的ID
+            results = self.collection.get(
+                where={"source": source},
+                include=["metadatas"]
+            )
+            if results["ids"]:
+                self.collection.delete(ids=results["ids"])
+                return len(results["ids"])
+            return 0
+        except Exception as e:
+            print(f"删除文档失败: {e}")
+            return 0
